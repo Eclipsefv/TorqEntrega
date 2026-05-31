@@ -201,11 +201,12 @@ namespace TorqERP.ViewModels
                     foreach (var line in CurrentWorkOrder.Lines)
                     {
                         line.WorkOrderId = createdOrder.Id;
-                        await _apiService.AddWorkOrderLineAsync(line);
+                        var savedLine = await _apiService.AddWorkOrderLineAsync(line);
+                        if (savedLine != null) line.Id = savedLine.Id;
                     }
                     _snackbar.Add($"Order {createdOrder.OrderNumber} created successfully", Severity.Success);
-                    await LoadWorkOrdersAsync();
                     CloseDialog();
+                    await LoadWorkOrdersAsync();
                 }
             }
             catch (Exception ex)
@@ -234,7 +235,8 @@ namespace TorqERP.ViewModels
                     foreach (var line in newLines)
                     {
                         line.WorkOrderId = CurrentWorkOrder.Id;
-                        await _apiService.AddWorkOrderLineAsync(line);
+                        var savedLine = await _apiService.AddWorkOrderLineAsync(line);
+                        if (savedLine != null) line.Id = savedLine.Id;
                     }
 
                     var editedLines = CurrentWorkOrder.Lines.Where(l => l.Id != 0).ToList();
@@ -242,12 +244,12 @@ namespace TorqERP.ViewModels
                         await _apiService.UpdateWorkOrderLineAsync(line);
 
                     var msg = newLines.Any()
-                        ? $"Order updated. {newLines.Count} new lines added"
+                        ? $"Order updated {newLines.Count} new lines added"
                         : "Order updated successfully";
                     _snackbar.Add(msg, Severity.Success);
                     EditingLineId = null;
-                    await LoadWorkOrdersAsync();
                     CloseDialog();
+                    await LoadWorkOrdersAsync();
                 }
                 else
                 {
@@ -313,6 +315,8 @@ namespace TorqERP.ViewModels
             CurrentWorkOrder.Status != WorkOrderStatus.CANCELLED;
 
         public bool IsOrderLocked => CurrentWorkOrder.Status == WorkOrderStatus.COMPLETED;
+
+        public bool HasPendingLines => CurrentWorkOrder.Lines.Any(l => l.Id == 0 && l.ProductId == 0);
 
         public static (Color color, string label) GetStatusDisplay(WorkOrderStatus status) => status switch
         {

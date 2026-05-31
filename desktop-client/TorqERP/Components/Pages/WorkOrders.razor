@@ -227,7 +227,7 @@
                                                Size="Size.Small"
                                                Color="Color.Error"
                                                OnClick="@(() => VM.DeleteLineCommand.ExecuteAsync(line))"
-                                               Disabled="VM.IsLoading || VM.IsOrderLocked" />   @* ← *@
+                                               Disabled="VM.IsLoading || VM.IsOrderLocked" />
                             </div>
                         </MudTd>
                     </RowTemplate>
@@ -249,12 +249,14 @@
                 </MudButton>
             </AuthorizeView>
         }
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   OnClick="@(() => VM.SaveWorkOrderCommand.ExecuteAsync(null))"
-                   Disabled="VM.IsLoading">
-            @(VM.IsEditMode ? "Update order" : "Save order")
-        </MudButton>
+        <MudTooltip Text="@(VM.HasPendingLines ? "Save or remove pending lines first" : "")">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       OnClick="@(() => VM.SaveWorkOrderCommand.ExecuteAsync(null))"
+                       Disabled="VM.IsLoading || VM.HasPendingLines">
+                @(VM.IsEditMode ? "Update order" : "Save order")
+            </MudButton>
+        </MudTooltip>
     </DialogActions>
 </MudDialog>
 
