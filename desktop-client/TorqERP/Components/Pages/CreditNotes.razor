@@ -1,0 +1,346 @@
+@page "/credit-notes"
+@using TorqERP.ViewModels
+@using TorqERP.DataModels
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject CreditNotesViewModel VM
+
+<MudText Typo="Typo.h4" Class="mb-4" Color="Color.Primary">Credit Notes</MudText>
+
+<MudTable Items="VM.CreditNotes"
+          Loading="VM.IsLoading"
+          LoadingProgressColor="Color.Info"
+          Hover="true"
+          Dense="true"
+          Breakpoint="Breakpoint.Sm"
+          Elevation="1"
+          OnRowClick="@((TableRowClickEventArgs<CreditNote> args) => VM.OnRowClick(args))"
+          RowClass="cursor-pointer"
+          Filter="new Func<CreditNote, bool>(VM.FilterCreditNote)">
+
+    <ToolBarContent>
+        <MudText Typo="Typo.h6">Credit Note List</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="VM.SearchString"
+                      Placeholder="Search by number, supplier or status"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      IconSize="Size.Medium"
+                      Class="mt-0"
+                      Immediate="true" />
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="VM.OpenCreateDialog">
+            New Credit Note
+        </MudButton>
+    </ToolBarContent>
+
+    <HeaderContent>
+        <MudTh>Internal #</MudTh>
+        <MudTh>Supplier Ref.</MudTh>
+        <MudTh>Supplier</MudTh>
+        <MudTh>Delivery Note Ref.</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Date</MudTh>
+        <MudTh>Subtotal</MudTh>
+        <MudTh>Tax</MudTh>
+        <MudTh>Total</MudTh>
+        <MudTh>Lines</MudTh>
+    </HeaderContent>
+
+    <RowTemplate>
+        <MudTd DataLabel="Internal #">
+            <MudChip T="string" Color="Color.Secondary" Variant="Variant.Text" Size="Size.Small">
+                @context.InternalNumber
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Supplier Ref."><b>@context.SupplierCreditNumber</b></MudTd>
+        <MudTd DataLabel="Supplier">@(context.Supplier?.Name ?? $"#{context.SupplierId}")</MudTd>
+        <MudTd DataLabel="Delivery Note Ref.">
+            @if (context.DeliveryNoteId.HasValue)
+            {
+                <MudChip T="string" Color="Color.Info" Variant="Variant.Text" Size="Size.Small">
+                    @(context.DeliveryNote?.InternalNumber ?? $"#{context.DeliveryNoteId}")
+                </MudChip>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">—</MudText>
+            }
+        </MudTd>
+        <MudTd DataLabel="Status">
+            @{
+                var (color, label) = CreditNotesViewModel.GetStatusDisplay(context.Status);
+            }
+            <MudChip T="string" Color="@color" Variant="Variant.Filled" Size="Size.Small">@label</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Date">@context.Date.ToLocalTime().ToString("dd/MM/yyyy")</MudTd>
+        <MudTd DataLabel="Subtotal">@context.Subtotal.ToString("C", VM.EuroCulture)</MudTd>
+        <MudTd DataLabel="Tax">@context.TaxTotal.ToString("C", VM.EuroCulture)</MudTd>
+        <MudTd DataLabel="Total"><b>@context.Total.ToString("C", VM.EuroCulture)</b></MudTd>
+        <MudTd DataLabel="Lines">@(context.Count?.Lines ?? context.Lines?.Count ?? 0)</MudTd>
+    </RowTemplate>
+
+    <PagerContent>
+        <MudTablePager InfoFormat="{first_item}-{last_item} of {all_items}" RowsPerPageString="Rows per page:" />
+    </PagerContent>
+</MudTable>
+
+<MudDialog @bind-Visible="VM.IsNoteDialogVisible" Options="VM.NoteDialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@(VM.IsEditMode ? Icons.Material.Filled.Edit : Icons.Material.Filled.NoteAdd)" Class="mr-3" />
+            @(VM.IsEditMode ? $"Edit Credit Note — {VM.CurrentNote.InternalNumber}" : "New Credit Note")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+
+            @if (VM.IsEditMode)
+            {
+                <MudItem xs="12" sm="4">
+                    <MudTextField T="string" Label="Internal Number"
+                                  Value="@VM.CurrentNote.InternalNumber"
+                                  Variant="Variant.Outlined"
+                                  ReadOnly="true" />
+                </MudItem>
+            }
+
+            <MudItem xs="12" sm="@(VM.IsEditMode ? 4 : 6)">
+                <MudTextField T="string" Label="Supplier Credit Number"
+                              @bind-Value="VM.CurrentNote.SupplierCreditNumber"
+                              Required="true"
+                              Variant="Variant.Outlined"
+                              ReadOnly="@VM.IsEditMode" />
+            </MudItem>
+
+            <MudItem xs="12" sm="@(VM.IsEditMode ? 4 : 6)">
+                <MudDatePicker Label="Date"
+                               @bind-Date="@NoteDate"
+                               Variant="Variant.Outlined" />
+            </MudItem>
+
+            @if (!VM.IsEditMode)
+            {
+                <MudItem xs="12" sm="6">
+                    <MudAutocomplete T="Supplier"
+                                     Label="Supplier"
+                                     SearchFunc="@VM.SearchSuppliers"
+                                     @bind-Value="VM.SelectedSupplier"
+                                     ToStringFunc="@(s => s == null ? "" : $"{s.Name} ({s.Cif})")"
+                                     Placeholder="Search by name or CIF..."
+                                     Required="true"
+                                     Variant="Variant.Outlined" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudAutocomplete T="DeliveryNote"
+                                     Label="Reference Delivery Note (optional)"
+                                     SearchFunc="@VM.SearchDeliveryNotes"
+                                     @bind-Value="VM.SelectedDeliveryNote"
+                                     ToStringFunc="@(n => n == null ? "" : $"{n.InternalNumber} / {n.SupplierNoteNumber}")"
+                                     Placeholder="Leave empty if not applicable"
+                                     Disabled="@(VM.SelectedSupplier == null)"
+                                     Variant="Variant.Outlined" />
+                </MudItem>
+            }
+            else
+            {
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" Label="Supplier"
+                                  Value="@(VM.SelectedSupplier?.Name ?? $"#{VM.CurrentNote.SupplierId}")"
+                                  Variant="Variant.Outlined"
+                                  ReadOnly="true" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="CreditNoteStatus" Label="Status"
+                               @bind-Value="VM.CurrentNote.Status"
+                               Variant="Variant.Outlined">
+                        @foreach (var s in VM.StatusOptions)
+                        {
+                            var (c, l) = CreditNotesViewModel.GetStatusDisplay(s);
+                            <MudSelectItem Value="@s">
+                                <MudChip T="string" Color="@c" Variant="Variant.Filled" Size="Size.Small">@l</MudChip>
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                @if (VM.CurrentNote.DeliveryNoteId.HasValue)
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string" Label="Reference Delivery Note"
+                                      Value="@(VM.CurrentNote.DeliveryNote?.InternalNumber ?? $"#{VM.CurrentNote.DeliveryNoteId}")"
+                                      Variant="Variant.Outlined"
+                                      ReadOnly="true" />
+                    </MudItem>
+                }
+            }
+
+            <MudItem xs="12">
+                <MudTextField T="string" Label="Notes"
+                              @bind-Value="VM.CurrentNote.Notes"
+                              Variant="Variant.Outlined"
+                              Lines="2" />
+            </MudItem>
+
+            <MudItem xs="12">
+                <div class="d-flex align-center justify-space-between mb-2">
+                    <MudText Typo="Typo.subtitle1"><b>Returned Items</b></MudText>
+                    <MudTooltip Text="Stock is decremented when each line is saved">
+                        <MudButton StartIcon="@Icons.Material.Filled.Add"
+                                   Size="Size.Small"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Secondary"
+                                   OnClick="VM.AddEmptyLine">
+                            Add Line
+                        </MudButton>
+                    </MudTooltip>
+                </div>
+
+                <MudTable Items="VM.CurrentNote.Lines"
+                          Dense="true" Elevation="0" Outlined="true" Hover="true"
+                          Context="line">
+                    <HeaderContent>
+                        <MudTh>Product</MudTh>
+                        <MudTh>SKU</MudTh>
+                        <MudTh Style="width:80px">Qty</MudTh>
+                        <MudTh>Unit Cost</MudTh>
+                        <MudTh>Tax %</MudTh>
+                        <MudTh>Discount %</MudTh>
+                        <MudTh>Line Total</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Product">
+                            @if (line.Id == 0)
+                            {
+                                <MudAutocomplete T="Product"
+                                                 SearchFunc="@VM.SearchProducts"
+                                                 Value="@(VM.Products.FirstOrDefault(p => p.Id == line.ProductId))"
+                                                 ValueChanged="@(p => VM.OnProductSelected(line, p))"
+                                                 ToStringFunc="@(p => p == null ? "" : p.Sku)"
+                                                 Placeholder="Search product..."
+                                                 Margin="Margin.Dense"
+                                                 Dense="true"
+                                                 Variant="Variant.Text" />
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2">
+                                    <b>@(VM.Products.FirstOrDefault(p => p.Id == line.ProductId)?.Name ?? $"#{line.ProductId}")</b>
+                                </MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="SKU">
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                @(VM.Products.FirstOrDefault(p => p.Id == line.ProductId)?.Sku ?? "—")
+                            </MudText>
+                        </MudTd>
+                        <MudTd DataLabel="Qty">
+                            @if (line.Id == 0)
+                            {
+                                <MudNumericField T="float"
+                                                 Value="line.Quantity"
+                                                 ValueChanged="@(v => { line.Quantity = v; VM.RecalculateLineTotals(); })"
+                                                 Margin="Margin.Dense" Variant="Variant.Text"
+                                                 Min="0.01f" />
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2">@line.Quantity</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Unit Cost">
+                            @if (line.Id == 0)
+                            {
+                                <MudNumericField T="decimal"
+                                                 Value="line.UnitCost"
+                                                 ValueChanged="@(v => { line.UnitCost = v; VM.RecalculateLineTotals(); })"
+                                                 Margin="Margin.Dense" Variant="Variant.Text"
+                                                 Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Euro" />
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2">@line.UnitCost.ToString("C", VM.EuroCulture)</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Tax %">
+                            @if (line.Id == 0)
+                            {
+                                <MudNumericField T="decimal"
+                                                 Value="line.TaxRate"
+                                                 ValueChanged="@(v => { line.TaxRate = v; VM.RecalculateLineTotals(); })"
+                                                 Margin="Margin.Dense" Variant="Variant.Text"
+                                                 Adornment="Adornment.End" AdornmentText="%" />
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2">@line.TaxRate %</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Discount %">
+                            @if (line.Id == 0)
+                            {
+                                <MudNumericField T="decimal"
+                                                 Value="line.Discount"
+                                                 ValueChanged="@(v => { line.Discount = v; VM.RecalculateLineTotals(); })"
+                                                 Margin="Margin.Dense" Variant="Variant.Text"
+                                                 Adornment="Adornment.End" AdornmentText="%" />
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2">@line.Discount %</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Line Total">
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                <b>-@line.LineTotal.ToString("C", VM.EuroCulture)</b>
+                            </MudText>
+                        </MudTd>
+                    </RowTemplate>
+                    <FooterContent>
+                        <MudTd colspan="5" />
+                        <MudTd>
+                            <MudText Typo="Typo.body2">Subtotal</MudText>
+                            <MudText Typo="Typo.body2">Tax</MudText>
+                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary"><b>Total Credit</b></MudText>
+                        </MudTd>
+                        <MudTd>
+                            <MudText Typo="Typo.body2">-@VM.CurrentNote.Subtotal.ToString("C", VM.EuroCulture)</MudText>
+                            <MudText Typo="Typo.body2">-@VM.CurrentNote.TaxTotal.ToString("C", VM.EuroCulture)</MudText>
+                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">
+                                <b>-@VM.CurrentNote.Total.ToString("C", VM.EuroCulture)</b>
+                            </MudText>
+                        </MudTd>
+                    </FooterContent>
+                </MudTable>
+            </MudItem>
+
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="VM.CloseDialog">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   OnClick="@(() => VM.SaveNoteCommand.ExecuteAsync(null))"
+                   Disabled="VM.IsLoading">
+            @(VM.IsEditMode ? "Update" : "Create")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private DateTime? NoteDate
+    {
+        get => VM.CurrentNote.Date;
+        set => VM.CurrentNote.Date = value ?? DateTime.Today;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await VM.InitializeCommand.ExecuteAsync(null);
+    }
+}

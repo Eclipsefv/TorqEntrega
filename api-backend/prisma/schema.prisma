@@ -1,0 +1,314 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+//enums
+
+enum Role {
+  ADMIN
+  MANAGER
+  USER
+}
+
+enum ProductType {
+  ITEM
+  SERVICE
+}
+
+enum WorkOrderStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  CANCELLED
+}
+
+enum CreditNoteStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CANCELLED
+  NO_SHOW
+  COMPLETED
+}
+
+
+//models
+
+model User {
+  id            Int      @id @default(autoincrement())
+  email         String   @unique
+  username      String   @unique
+  password      String
+  role          Role     @default(USER)
+  active        Boolean  @default(true)
+  creation_date DateTime @default(now())
+  last_login    DateTime @updatedAt
+}
+
+model Product {
+  id          Int         @id @default(autoincrement())
+  sku         String      @unique
+  name        String
+  description String?
+  type        ProductType @default(ITEM)
+  buyPrice    Decimal     @default(0.0)
+  sellPrice   Decimal     @default(0.0)
+  taxRate     Decimal     @default(21.0)
+  stock       Float?      @default(0)
+  minStock    Float?      @default(0)
+  location    String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  workOrderLines    WorkOrderLine[]
+  invoiceLines      InvoiceLine[]
+  deliveryNoteLines DeliveryNoteLine[]
+  creditNoteLines   CreditNoteLine[]
+}
+
+model Customer {
+  id          Int       @id @default(autoincrement())
+  nif         String    @unique
+  name        String
+  address     String?
+  phonenumber String?
+  email       String?   @unique
+  
+  //otp login
+  otpCode     String?   
+  otpExpires  DateTime? 
+
+  vehicles      Vehicle[]
+  appointments  Appointment[]
+  invoices      Invoice[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Vehicle {
+  id         Int      @id @default(autoincrement())
+  plate      String   @unique
+  brand      String?
+  model      String?
+  year       Int?
+  km         Float?   @default(0)
+
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  workOrders   WorkOrder[]
+  appointments Appointment[]
+  kmHistory    VehicleKmHistory[]
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model VehicleKmHistory {
+  id         Int      @id @default(autoincrement())
+  km         Float
+  notes      String?
+  recordedAt DateTime @default(now())
+
+  vehicleId  Int
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+}
+
+model Appointment {
+  id               Int               @id @default(autoincrement())
+  scheduledAt      DateTime
+  estimatedTimeMin Int               @default(60)
+  description      String?
+  status           AppointmentStatus @default(SCHEDULED)
+
+  customerId       Int
+  customer         Customer          @relation(fields: [customerId], references: [id])
+
+  vehicleId        Int?
+  vehicle          Vehicle?          @relation(fields: [vehicleId], references: [id])
+
+  workOrderId      Int?              @unique
+  workOrder        WorkOrder?        @relation(fields: [workOrderId], references: [id])
+
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
+model WorkOrder {
+  id          Int             @id @default(autoincrement())
+  orderNumber String          @unique
+  description String?
+  status      WorkOrderStatus @default(PENDING)
+
+  vehicleId   Int
+  vehicle     Vehicle @relation(fields: [vehicleId], references: [id])
+
+  lines       WorkOrderLine[]
+  invoice     Invoice?
+  appointment Appointment?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+}
+
+model WorkOrderLine {
+  id          Int       @id @default(autoincrement())
+  quantity    Float     @default(1)
+  price       Decimal
+  discount    Decimal   @default(0.0)
+
+  workOrderId Int
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  productId   Int
+  product     Product   @relation(fields: [productId], references: [id])
+}
+
+model Invoice {
+  id            Int           @id @default(autoincrement())
+  invoiceNumber String        @unique
+  status        InvoiceStatus @default(DRAFT)
+
+  subtotal      Decimal       @default(0.0)
+  taxTotal      Decimal       @default(0.0)
+  total         Decimal       @default(0.0)
+
+  customerId    Int
+  customer      Customer      @relation(fields: [customerId], references: [id])
+
+  workOrderId   Int?          @unique
+  workOrder     WorkOrder?    @relation(fields: [workOrderId], references: [id])
+
+  lines         InvoiceLine[]
+
+  createdAt     DateTime      @default(now())
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime?
+}
+
+model InvoiceLine {
+  id          Int      @id @default(autoincrement())
+  description String
+  quantity    Float
+  unitPrice   Decimal
+  taxRate     Decimal  @default(21.0)
+  total       Decimal
+
+  invoiceId   Int
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  productId   Int?
+  product     Product? @relation(fields: [productId], references: [id])
+}
+
+model Supplier {
+  id             Int      @id @default(autoincrement())
+  cif            String   @unique
+  name           String
+  address        String?
+  phone          String?
+  email          String?  @unique
+  notes          String?
+  active         Boolean  @default(true)
+
+  deliveryNotes  DeliveryNote[]
+  creditNotes    CreditNote[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model DeliveryNote {
+  id                   Int                @id @default(autoincrement())
+  internalNumber       String             @unique
+  supplierNoteNumber   String             
+  Date                 DateTime           @default(now())
+  notes                String?
+
+  supplierId           Int
+  supplier             Supplier           @relation(fields: [supplierId], references: [id])
+
+  lines                DeliveryNoteLine[]
+  creditNotes          CreditNote[]
+
+  subtotal             Decimal            @default(0.0)
+  taxTotal             Decimal            @default(0.0)
+  total                Decimal            @default(0.0)
+
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@unique([supplierId, supplierNoteNumber])
+}
+
+model DeliveryNoteLine {
+  id             Int          @id @default(autoincrement())
+  quantity       Float        @default(1)
+  unitCost       Decimal
+  taxRate        Decimal      @default(21.0)
+  discount       Decimal      @default(0.0)
+  lineTotal      Decimal      @default(0.0)
+
+  deliveryNoteId Int
+  deliveryNote   DeliveryNote @relation(fields: [deliveryNoteId], references: [id], onDelete: Cascade)
+
+  productId      Int
+  product        Product      @relation(fields: [productId], references: [id])
+}
+
+model CreditNote {
+  id                   Int              @id @default(autoincrement())
+  internalNumber       String           @unique
+  supplierCreditNumber String
+  status               CreditNoteStatus @default(PENDING)
+  Date                 DateTime         @default(now())
+  notes                String?
+
+  supplierId           Int
+  supplier             Supplier         @relation(fields: [supplierId], references: [id])
+
+  deliveryNoteId       Int?
+  deliveryNote         DeliveryNote?    @relation(fields: [deliveryNoteId], references: [id])
+
+  lines                CreditNoteLine[]
+
+  subtotal             Decimal          @default(0.0)
+  taxTotal             Decimal          @default(0.0)
+  total                Decimal          @default(0.0)
+
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+}
+
+model CreditNoteLine {
+  id           Int        @id @default(autoincrement())
+  quantity     Float      @default(1)
+  unitCost     Decimal
+  taxRate      Decimal    @default(21.0)
+  discount     Decimal    @default(0.0)
+  lineTotal    Decimal    @default(0.0)
+
+  creditNoteId Int
+  creditNote   CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+
+  productId    Int
+  product      Product    @relation(fields: [productId], references: [id])
+}

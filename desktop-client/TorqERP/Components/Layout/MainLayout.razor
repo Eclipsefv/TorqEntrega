@@ -1,0 +1,51 @@
+﻿@inherits LayoutComponentBase
+@using TorqERP.Services
+@inject TorqThemeService ThemeService
+
+<MudThemeProvider IsDarkMode="true" Theme="ThemeService.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+@*
+Layouts are just Blazor/MudBlazor's way of defining a general or in my case semi-general
+overall style for the app as I admittedly did not focus much on appeareance
+*@
+<style>
+    .mud-layout, .mud-main-content, .mud-container {
+        background-color: #1a1a27 !important;
+    }
+</style>
+
+<MudLayout>
+    <MudAppBar Elevation="1" Color="Color.Primary">
+
+        <MudText Typo="Typo.h6" Class="ml-3">TorqERP</MudText>
+
+        <MudSpacer />
+        <MudTooltip Text="Log out">
+            <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit" OnClick="HandleLogout" />
+        </MudTooltip>
+    </MudAppBar>
+
+    <MudDrawer Open="true" ClipMode="DrawerClipMode.Always" Elevation="2" Variant="@DrawerVariant.Responsive">
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.Large" Class="my-4 pt-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    @inject AuthService AuthService
+    @inject NavigationManager NavManager
+
+    private async Task HandleLogout()
+    {
+        await AuthService.Logout();
+        NavManager.NavigateTo("/login");
+    }
+}
